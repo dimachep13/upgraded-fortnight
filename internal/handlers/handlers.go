@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"budget-tracker/internal/models"
 )
@@ -27,6 +28,13 @@ type FormPageData struct {
 func ListHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Только GET", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if r.URL.Path != "/" {
+		w.WriteHeader(http.StatusNotFound)
+		tmpl, _ := template.ParseFiles("web/templates/layout.html", "web/templates/404.html")
+		tmpl.ExecuteTemplate(w, "layout", nil)
 		return
 	}
 
@@ -84,13 +92,22 @@ func SaveHandler(w http.ResponseWriter, r *http.Request) {
 		CategoryID:  categoryID,
 	}
 
-	if description == "" || err != nil || amount <= 0 || date == "" {
+	var validationErr string
+	if description == "" {
+		validationErr = "Описание траты не может быть пустым!"
+	} else if err != nil || amount <= 0 {
+		validationErr = "Сумма должна быть положительным числом больше нуля!"
+	} else if _, dateErr := time.Parse("2006-01-02", date); dateErr != nil {
+		validationErr = "Некорректный формат даты!"
+	}
+
+	if validationErr != "" {
 		categories, _ := Repo.GetCategories()
 		tmpl, _ := template.ParseFiles("web/templates/layout.html", "web/templates/form.html")
 		tmpl.ExecuteTemplate(w, "layout", FormPageData{
 			Expense:    newExpense,
 			Categories: categories,
-			ErrorMsg:   "Ошибка: проверьте, что сумма больше нуля, а описание и дата заполнены!",
+			ErrorMsg:   validationErr,
 			IsEdit:     false,
 		})
 		return
@@ -110,7 +127,9 @@ func EditFormHandler(w http.ResponseWriter, r *http.Request) {
 
 	expense, err := Repo.GetByID(id)
 	if err != nil {
-		http.Error(w, "Трата не найдена", http.StatusNotFound)
+		w.WriteHeader(http.StatusNotFound)
+		tmpl, _ := template.ParseFiles("web/templates/layout.html", "web/templates/404.html")
+		tmpl.ExecuteTemplate(w, "layout", nil)
 		return
 	}
 
@@ -144,13 +163,22 @@ func UpdateHandler(w http.ResponseWriter, r *http.Request) {
 		CategoryID:  categoryID,
 	}
 
-	if description == "" || err != nil || amount <= 0 || date == "" {
+	var validationErr string
+	if description == "" {
+		validationErr = "Описание траты не может быть пустым!"
+	} else if err != nil || amount <= 0 {
+		validationErr = "Сумма должна быть положительным числом больше нуля!"
+	} else if _, dateErr := time.Parse("2006-01-02", date); dateErr != nil {
+		validationErr = "Некорректный формат даты!"
+	}
+
+	if validationErr != "" {
 		categories, _ := Repo.GetCategories()
 		tmpl, _ := template.ParseFiles("web/templates/layout.html", "web/templates/form.html")
 		tmpl.ExecuteTemplate(w, "layout", FormPageData{
 			Expense:    updatedExpense,
 			Categories: categories,
-			ErrorMsg:   "Ошибка: сумма должна быть больше нуля, а поля не могут быть пустыми!",
+			ErrorMsg:   validationErr,
 			IsEdit:     true,
 		})
 		return
@@ -214,4 +242,8 @@ func ApiStatsByMonthHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(stats)
+}
+
+func PanicHandler(w http.ResponseWriter, r *http.Request) {
+	panic("Тестовая паника на сервере!")
 }

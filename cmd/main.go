@@ -5,10 +5,12 @@ import (
 	"net/http"
 
 	"budget-tracker/internal/handlers"
+	"budget-tracker/internal/middleware"
 	"budget-tracker/internal/models"
 )
 
 func main() {
+
 	repo, err := models.NewExpenseRepository("expenses.db")
 	if err != nil {
 		fmt.Println("Ошибка подключения к базе данных:", err)
@@ -19,6 +21,7 @@ func main() {
 	handlers.Repo = repo
 
 	mux := http.NewServeMux()
+
 
 	mux.HandleFunc("/", handlers.ListHandler)
 	mux.HandleFunc("/add", handlers.FormHandler)
@@ -31,9 +34,13 @@ func main() {
 	mux.HandleFunc("/api/stats/by-category", handlers.ApiStatsByCategoryHandler)
 	mux.HandleFunc("/api/stats/by-month", handlers.ApiStatsByMonthHandler)
 
+	mux.HandleFunc("/panic", handlers.PanicHandler)
+
+	handler := middleware.LoggingMiddleware(middleware.RecoverMiddleware(mux))
+
 	fmt.Println("=== Сервер успешно запущен на http://localhost:8080 ===")
 
-	err = http.ListenAndServe(":8080", mux)
+	err = http.ListenAndServe(":8080", handler)
 	if err != nil {
 		fmt.Println("Ошибка запуска сервера:", err)
 	}

@@ -5,13 +5,13 @@
     <meta charset="UTF-8">
     <title>Учет личных расходов</title>
     <style>
-      
         body {
             font-family: Arial, sans-serif;
-            margin: 30px;
+            max-width: 950px;
+            margin: 30px auto;
+            padding: 0 20px;
             background-color: #f5f5f5;
         }
-       
         nav {
             background-color: #333;
             padding: 15px;
@@ -26,7 +26,6 @@
         nav a:hover {
             text-decoration: underline;
         }
-        
         table {
             width: 100%;
             border-collapse: collapse;
@@ -75,10 +74,11 @@
     <nav>
         <a href="/">Список всех трат</a>
         <a href="/add">Добавить новую трату</a>
+        <a href="/stats"> Статистика</a>
     </nav>
 
     <main>
-        
+
         {{template "content" .}}
     </main>
 

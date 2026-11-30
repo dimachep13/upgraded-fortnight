@@ -1,84 +1,217 @@
 package handlers
 
 import (
+	"encoding/json"
 	"html/template"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"budget-tracker/internal/models"
 )
 
 var Repo *models.ExpenseRepository
 
+type ListPageData struct {
+	Expenses   []models.Expense
+	Categories []models.Category
+}
+
+type FormPageData struct {
+	Expense    models.Expense
+	Categories []models.Category
+	ErrorMsg   string
+	IsEdit     bool
+}
+
 func ListHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Только метод GET", http.StatusMethodNotAllowed)
+		http.Error(w, "Только GET", http.StatusMethodNotAllowed)
 		return
 	}
 
-	expenses, err := Repo.GetAll()
+	catParam := r.URL.Query().Get("category")
+	fromParam := r.URL.Query().Get("from")
+	toParam := r.URL.Query().Get("to")
+
+	expenses, err := Repo.GetFiltered(catParam, fromParam, toParam)
 	if err != nil {
-		http.Error(w, "Ошибка чтения из базы: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), 500)
 		return
 	}
 
-	tmpl, err := template.ParseFiles("web/templates/layout.html", "web/templates/list.html")
+	categories, err := Repo.GetCategories()
 	if err != nil {
-		http.Error(w, "Ошибка загрузки шаблонов: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), 500)
 		return
 	}
 
-	tmpl.ExecuteTemplate(w, "layout", expenses)
+	tmpl, _ := template.ParseFiles("web/templates/layout.html", "web/templates/list.html")
+	tmpl.ExecuteTemplate(w, "layout", ListPageData{
+		Expenses:   expenses,
+		Categories: categories,
+	})
 }
 
 func FormHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Только метод GET", http.StatusMethodNotAllowed)
+	categories, _ := Repo.GetCategories()
+	tmpl, _ := template.ParseFiles("web/templates/layout.html", "web/templates/form.html")
+	tmpl.ExecuteTemplate(w, "layout", FormPageData{
+		Categories: categories,
+		IsEdit:     false,
+	})
+}
+
+func SaveHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Только POST", http.StatusMethodNotAllowed)
 		return
 	}
 
-	tmpl, err := template.ParseFiles("web/templates/layout.html", "web/templates/form.html")
+	r.ParseForm()
+	description := strings.TrimSpace(r.FormValue("description"))
+	amountStr := r.FormValue("amount")
+	date := r.FormValue("date")
+	categoryStr := r.FormValue("category_id")
+
+	amount, err := strconv.ParseFloat(amountStr, 64)
+	categoryID, _ := strconv.Atoi(categoryStr)
+
+	newExpense := models.Expense{
+		Amount:      amount,
+		Description: description,
+		Date:        date,
+		CategoryID:  categoryID,
+	}
+
+	if description == "" || err != nil || amount <= 0 || date == "" {
+		categories, _ := Repo.GetCategories()
+		tmpl, _ := template.ParseFiles("web/templates/layout.html", "web/templates/form.html")
+		tmpl.ExecuteTemplate(w, "layout", FormPageData{
+			Expense:    newExpense,
+			Categories: categories,
+			ErrorMsg:   "Ошибка: проверьте, что сумма больше нуля, а описание и дата заполнены!",
+			IsEdit:     false,
+		})
+		return
+	}
+
+	Repo.Create(newExpense)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func EditFormHandler(w http.ResponseWriter, r *http.Request) {
+	idStr := r.URL.Query().Get("id")
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		http.Error(w, "Ошибка загрузки шаблонов: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Неверный ID", http.StatusBadRequest)
+		return
+	}
+
+	expense, err := Repo.GetByID(id)
+	if err != nil {
+		http.Error(w, "Трата не найдена", http.StatusNotFound)
+		return
+	}
+
+	categories, _ := Repo.GetCategories()
+	tmpl, _ := template.ParseFiles("web/templates/layout.html", "web/templates/form.html")
+	tmpl.ExecuteTemplate(w, "layout", FormPageData{
+		Expense:    expense,
+		Categories: categories,
+		IsEdit:     true,
+	})
+}
+
+func UpdateHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Только POST", http.StatusMethodNotAllowed)
+		return
+	}
+
+	r.ParseForm()
+	id, _ := strconv.Atoi(r.FormValue("id"))
+	description := strings.TrimSpace(r.FormValue("description"))
+	amount, err := strconv.ParseFloat(r.FormValue("amount"), 64)
+	date := r.FormValue("date")
+	categoryID, _ := strconv.Atoi(r.FormValue("category_id"))
+
+	updatedExpense := models.Expense{
+		ID:          id,
+		Amount:      amount,
+		Description: description,
+		Date:        date,
+		CategoryID:  categoryID,
+	}
+
+	if description == "" || err != nil || amount <= 0 || date == "" {
+		categories, _ := Repo.GetCategories()
+		tmpl, _ := template.ParseFiles("web/templates/layout.html", "web/templates/form.html")
+		tmpl.ExecuteTemplate(w, "layout", FormPageData{
+			Expense:    updatedExpense,
+			Categories: categories,
+			ErrorMsg:   "Ошибка: сумма должна быть больше нуля, а поля не могут быть пустыми!",
+			IsEdit:     true,
+		})
+		return
+	}
+
+	Repo.Update(updatedExpense)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func DeleteHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Удалять можно только POST-запросом!", http.StatusMethodNotAllowed)
+		return
+	}
+
+	id, err := strconv.Atoi(r.FormValue("id"))
+	if err == nil {
+		Repo.Delete(id)
+	}
+
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func StatsPageHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Только GET", http.StatusMethodNotAllowed)
+		return
+	}
+
+	tmpl, err := template.ParseFiles("web/templates/layout.html", "web/templates/stats.html")
+	if err != nil {
+		http.Error(w, "Ошибка шаблона: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	tmpl.ExecuteTemplate(w, "layout", nil)
 }
 
-func SaveHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Только метод POST", http.StatusMethodNotAllowed)
-		return
-	}
+func ApiStatsByCategoryHandler(w http.ResponseWriter, r *http.Request) {
+	from := r.URL.Query().Get("from")
+	to := r.URL.Query().Get("to")
 
-	err := r.ParseForm()
+	stats, err := Repo.GetStatsByCategory(from, to)
 	if err != nil {
-		http.Error(w, "Ошибка чтения формы", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	description := r.FormValue("description")
-	amountStr := r.FormValue("amount")
-	date := r.FormValue("date")
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(stats)
+}
 
-	amount, err := strconv.ParseFloat(amountStr, 64)
+func ApiStatsByMonthHandler(w http.ResponseWriter, r *http.Request) {
+	year := r.URL.Query().Get("year")
+
+	stats, err := Repo.GetStatsByMonth(year)
 	if err != nil {
-		http.Error(w, "Неверный формат суммы", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	newExpense := models.Expense{
-		Amount:      amount,
-		Description: description,
-		Date:        date,
-	}
-
-	err = Repo.Create(newExpense)
-	if err != nil {
-		http.Error(w, "Ошибка сохранения в базу: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(stats)
 }

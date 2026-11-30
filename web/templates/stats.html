@@ -1,0 +1,59 @@
+{{define "content"}}
+<h2>Статистика моих расходов</h2>
+
+<div style="display: flex; gap: 30px; flex-wrap: wrap; margin-top: 20px;">
+
+    <div style="background: white; padding: 20px; border: 1px solid #ccc; width: 380px;">
+        <h3 style="text-align: center; margin-top: 0;">По категориям</h3>
+        <canvas id="categoryChart"></canvas>
+    </div>
+
+    <div style="background: white; padding: 20px; border: 1px solid #ccc; width: 450px;">
+        <h3 style="text-align: center; margin-top: 0;">По месяцам</h3>
+        <canvas id="monthChart"></canvas>
+    </div>
+</div>
+
+<script src="https://jsdelivr.net"></script>
+
+<script>
+    fetch('/api/stats/by-category')
+        .then(response => response.json())
+        .then(data => {
+            const labels = (data || []).map(item => item.category_name);
+            const values = (data || []).map(item => item.total_amount);
+
+            new Chart(document.getElementById('categoryChart'), {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: ['#007bff', '#28a745', '#ffc107', '#dc3545', '#6f42c1']
+                    }]
+                }
+            });
+        })
+        .catch(err => console.error('Ошибка загрузки категорий:', err));
+
+    fetch('/api/stats/by-month')
+        .then(response => response.json())
+        .then(data => {
+            const labels = (data || []).map(item => item.month);
+            const values = (data || []).map(item => item.total_amount);
+
+            new Chart(document.getElementById('monthChart'), {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Траты (руб.)',
+                        data: values,
+                        backgroundColor: '#17a2b8'
+                    }]
+                }
+            });
+        })
+        .catch(err => console.error('Ошибка загрузки месяцев:', err));
+</script>
+{{end}}

@@ -9,13 +9,12 @@ import (
 )
 
 func main() {
-
 	repo, err := models.NewExpenseRepository("expenses.db")
 	if err != nil {
-		fmt.Println("Критическая ошибка: не удалось подключить базу данных:", err)
+		fmt.Println("Ошибка подключения к базе данных:", err)
 		return
 	}
-	defer repo.DB.Close() // 
+	defer repo.DB.Close()
 
 	handlers.Repo = repo
 
@@ -24,19 +23,18 @@ func main() {
 	mux.HandleFunc("/", handlers.ListHandler)
 	mux.HandleFunc("/add", handlers.FormHandler)
 	mux.HandleFunc("/save", handlers.SaveHandler)
-
-	fmt.Println("=== Сервер успешно запущен с базой данных SQLite! ===")
-	fmt.Println("Откройте в браузере: http://localhost:8080")
-
-	err = http.ListenAndServe(":8080", mux)
-	if err != nil {
-		fmt.Println("Не удалось запустить сервер:", err)
-	}
-}
-	mux.HandleFunc("/", handlers.ListHandler)
-	mux.HandleFunc("/add", handlers.FormHandler)
-	mux.HandleFunc("/save", handlers.SaveHandler)
-	
 	mux.HandleFunc("/edit", handlers.EditFormHandler)
 	mux.HandleFunc("/update", handlers.UpdateHandler)
 	mux.HandleFunc("/delete", handlers.DeleteHandler)
+
+	mux.HandleFunc("/stats", handlers.StatsPageHandler)
+	mux.HandleFunc("/api/stats/by-category", handlers.ApiStatsByCategoryHandler)
+	mux.HandleFunc("/api/stats/by-month", handlers.ApiStatsByMonthHandler)
+
+	fmt.Println("=== Сервер успешно запущен на http://localhost:8080 ===")
+
+	err = http.ListenAndServe(":8080", mux)
+	if err != nil {
+		fmt.Println("Ошибка запуска сервера:", err)
+	}
+}

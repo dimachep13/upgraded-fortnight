@@ -2,8 +2,6 @@ package models
 
 import (
 	"database/sql"
-	"fmt" 
-	"strings"
 	_ "modernc.org/sqlite"
 )
 
@@ -20,7 +18,7 @@ func NewExpenseRepository(dbPath string) (*ExpenseRepository, error) {
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS categories (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL UNIQUE
-	);`)
+	);`)ы
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +46,7 @@ func NewExpenseRepository(dbPath string) (*ExpenseRepository, error) {
 
 	return &ExpenseRepository{DB: db}, nil
 }
+
 func (r *ExpenseRepository) GetCategories() ([]Category, error) {
 	rows, err := r.DB.Query("SELECT id, name FROM categories")
 	if err != nil {
@@ -75,7 +74,6 @@ func (r *ExpenseRepository) Create(e Expense) error {
 }
 
 func (r *ExpenseRepository) GetFiltered(categoryID string, fromDate string, toDate string) ([]Expense, error) {
-
 	query := `
 		SELECT e.id, e.amount, e.description, e.date, e.category_id, IFNULL(c.name, 'Без категории') 
 		FROM expenses e
@@ -116,6 +114,7 @@ func (r *ExpenseRepository) GetFiltered(categoryID string, fromDate string, toDa
 	}
 	return list, nil
 }
+
 func (r *ExpenseRepository) GetByID(id int) (Expense, error) {
 	var e Expense
 	err := r.DB.QueryRow(
@@ -136,4 +135,73 @@ func (r *ExpenseRepository) Update(e Expense) error {
 func (r *ExpenseRepository) Delete(id int) error {
 	_, err := r.DB.Exec("DELETE FROM expenses WHERE id = ?", id)
 	return err
+}
+
+func (r *ExpenseRepository) GetStatsByCategory(fromDate, toDate string) ([]CategoryStat, error) {
+	query := `
+		SELECT IFNULL(c.name, 'Без категории'), SUM(e.amount) 
+		FROM expenses e
+		LEFT JOIN categories c ON e.category_id = c.id
+		WHERE 1=1
+	`
+	var args []interface{}
+
+	if fromDate != "" {
+		query += " AND e.date >= ?"
+		args = append(args, fromDate)
+	}
+	if toDate != "" {
+		query += " AND e.date <= ?"
+		args = append(args, toDate)
+	}
+
+	query += " GROUP BY e.category_id ORDER BY SUM(e.amount) DESC"
+
+	rows, err := r.DB.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var stats []CategoryStat
+	for rows.Next() {
+		var s CategoryStat
+		if err := rows.Scan(&s.CategoryName, &s.TotalAmount); err != nil {
+			return nil, err
+		}
+		stats = append(stats, s)
+	}
+	return stats, nil
+}
+
+func (r *ExpenseRepository) GetStatsByMonth(year string) ([]MonthStat, error) {
+	query := `
+		SELECT strftime('%Y-%m', date) as month, SUM(amount) 
+		FROM expenses 
+		WHERE 1=1
+	`
+	var args []interface{}
+
+	if year != "" {
+		query += " AND strftime('%Y', date) = ?"
+		args = append(args, year)
+	}
+
+	query += " GROUP BY month ORDER BY month ASC"
+
+	rows, err := r.DB.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var stats []MonthStat
+	for rows.Next() {
+		var s MonthStat
+		if err := rows.Scan(&s.Month, &s.TotalAmount); err != nil {
+			return nil, err
+		}
+		stats = append(stats, s)
+	}
+	return stats, nil
 }

@@ -36,7 +36,6 @@
             <td>{{.Amount}}</td>
             <td>{{.Date}}</td>
             <td>
-                <!-- Ссылка на редактирование -->
                 <a href="/edit?id={{.ID}}" style="color: #007bff; text-decoration: none; margin-right: 10px;">✏️ Изменить</a>
                 
                 <form method="POST" action="/delete" style="display: inline;" onsubmit="return confirm('Точно удалить эту трату?');">
